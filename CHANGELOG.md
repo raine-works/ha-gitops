@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.4
 
 - Home Assistant 2026.12 lists it under Cloud & developer tools when adding an integration.
 
