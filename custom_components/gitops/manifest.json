@@ -1,8 +1,10 @@
 {
   "domain": "gitops",
   "name": "GitOps",
+  "categories": ["computers_network.cloud_developer_tools"],
   "codeowners": ["@raine-works"],
   "config_flow": true,
+  "connectivity": ["cloud"],
   "dependencies": ["webhook"],
   "documentation": "https://github.com/raine-works/ha-gitops",
   "integration_type": "service",
