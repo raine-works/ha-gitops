@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Home Assistant 2026.12 lists it under Cloud & developer tools when adding an integration.
+
 ## 1.0.3
 
 - A deploy checks its folder (whether it's a clone, or already has other files) in a worker thread, off Home Assistant's event loop.
