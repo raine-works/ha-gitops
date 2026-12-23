@@ -10,7 +10,7 @@ Each deploy has a reason, shown in the Status sensor's `reason` attribute and in
 | :--- | :--- |
 | `push` | The webhook received a push to the followed branch |
 | `poll` | The poll found the remote ahead of the folder (only when a poll interval is set) |
-| `startup` | Home Assistant started and the folder was missing or behind the branch |
+| `startup` | Home Assistant started and the folder was missing or behind the branch, or the branch's latest commit never passed the check |
 | `button` | The **Deploy** button was pressed |
 | `action` | `gitops.deploy` was called |
 
