@@ -144,13 +144,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: GitOpsConfigEntry) -> bo
     )
 
     async def catch_up(reason: str) -> None:
-        """Deploy when the folder isn't the branch's latest (a push missed while down)."""
+        """Deploy when the folder isn't the branch's latest (a push missed while down).
+
+        A poll leaves a commit that failed the check alone, or it would fail, and notify, again
+        every few minutes.
+        """
         try:
-            behind = not await deployer.repo.cloned() or await deployer.async_behind()
+            needed = await deployer.async_needed(retry=reason != "poll")
         except GitError as error:
             _LOGGER.warning("Couldn't reach %s: %s", entry.title, error)
             return
-        if behind:
+        if needed:
             await deployer.async_deploy(reason)
 
     async def at_started(_hass: HomeAssistant) -> None:

@@ -129,16 +129,26 @@ class Deployer:
                 self._updated()
             return result
 
-    async def async_behind(self) -> bool:
-        """Whether the remote branch has moved past what's checked out."""
+    async def async_needed(self, *, retry: bool) -> bool:
+        """Whether the folder isn't at the branch's latest commit, or that one never passed the check.
+
+        Without retry, a latest commit that already failed the check doesn't count: it would only
+        fail again.
+        """
         repo = self.repo
-        return await repo.remote_head() != await repo.head()
+        if not await repo.cloned():
+            return True
+        latest = await repo.remote_head()
+        if latest == await repo.unproven():
+            return retry
+        return latest != await repo.head()
 
     async def _deploy(self, reason: str) -> DeployResult:
         repo = self.repo
         previous: str | None = None
         try:
             previous = await repo.head()
+            unproven = await repo.unproven()
             commit = await repo.sync()
         except (GitError, OSError) as error:
             return self._failed(
@@ -147,6 +157,10 @@ class Deployer:
                 ),
                 "Couldn't update the folder from the repository; it was left as it was.",
             )
+        # A folder left on a commit that never passed (a failed first deploy) has nothing to go back
+        # to, and isn't up to date until that commit passes.
+        if previous == unproven:
+            previous = None
         if commit == previous:
             return self._done(
                 DeployResult(STATUS_UNCHANGED, reason, commit=commit, previous=previous)
@@ -165,6 +179,7 @@ class Deployer:
 
         # Always check before reloading, and roll back a configuration that
         # fails: reloading an unchecked one can take Home Assistant down.
+        await self._quietly(repo.mark_unproven(commit))
         errors = await self._check()
         if errors:
             result.status = STATUS_ROLLED_BACK
@@ -184,6 +199,7 @@ class Deployer:
                 + "; nothing was reloaded.",
             )
 
+        await self._quietly(repo.clear_unproven())
         await self._reload()
         return self._done(result)
 
