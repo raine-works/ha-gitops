@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- With polling on, a commit that failed the configuration check is no longer deployed, and notified about, again on every poll. A new commit, the **Deploy** button, the action or a restart tries it again.
+- A first deploy that failed the check can be tried again: the next deploy checks it once more, rather than calling it unchanged.
+
 ## 1.0.4
 
 - Home Assistant 2026.12 lists it under Cloud & developer tools when adding an integration.

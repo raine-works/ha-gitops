@@ -1,5 +1,6 @@
 """Deploys against real Git repositories: clone, pull, check, roll back, reload, webhook."""
 
+from datetime import timedelta
 import hashlib
 import hmac
 import json
@@ -11,6 +12,7 @@ import pytest
 from pytest_homeassistant.common import (
     MockConfigEntry,
     async_capture_events,
+    async_fire_time_changed,
     async_mock_service,
 )
 
@@ -19,6 +21,7 @@ from custom_components.gitops.config_flow import clean_folder
 from custom_components.gitops.const import (
     CONF_BRANCH,
     CONF_FOLDER,
+    CONF_POLL_MINUTES,
     CONF_RELOAD,
     CONF_RELOAD_DOMAINS,
     CONF_SECRET,
@@ -31,6 +34,7 @@ from custom_components.gitops.const import (
 )
 from custom_components.gitops.git import is_ssh, repo_name
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from .conftest import Origin, git
 
@@ -50,7 +54,19 @@ def config_dir(hass: HomeAssistant, tmp_path: Path) -> Path:
     return folder
 
 
-async def setup(hass: HomeAssistant, origin: Origin, **options) -> MockConfigEntry:
+def checked(*errors: str):
+    """Home Assistant's configuration check, finding these errors."""
+    return patch(
+        "custom_components.gitops.deploy.async_check_ha_config_file",
+        return_value=SimpleNamespace(
+            errors=[SimpleNamespace(domain=None, message=error) for error in errors]
+        ),
+    )
+
+
+async def setup(
+    hass: HomeAssistant, origin: Origin, errors: tuple[str, ...] = (), **options
+) -> MockConfigEntry:
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="home",
@@ -69,10 +85,7 @@ async def setup(hass: HomeAssistant, origin: Origin, **options) -> MockConfigEnt
         },
     )
     entry.add_to_hass(hass)
-    with patch(
-        "custom_components.gitops.deploy.async_check_ha_config_file",
-        return_value=SimpleNamespace(errors=[]),
-    ):
+    with checked(*errors):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done(wait_background_tasks=True)
     return entry
@@ -204,6 +217,99 @@ async def test_the_check_cannot_be_skipped(
     assert result.status == "rolled_back" and result.error == "Bad YAML"
     assert git(config_dir / "home", "rev-parse", "HEAD") == good
     assert len(reloads) == 1  # only the first clone's
+
+
+async def poll(hass: HomeAssistant) -> None:
+    """Let one poll interval (5 minutes) pass."""
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(minutes=5, seconds=1))
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_a_poll_tries_a_failing_commit_once(
+    hass: HomeAssistant, origin: Origin, config_dir: Path
+) -> None:
+    """Polls leave a commit that failed its check alone; a new one deploys."""
+    failed = async_capture_events(hass, EVENT_FAILED)
+    entry = await setup(hass, origin, **{CONF_POLL_MINUTES: 5})
+    origin.commit({"automations.yaml": "broken: [\n"}, "Break it")
+    with checked("Bad YAML"):
+        await poll(hass)
+        assert entry.runtime_data.last.status == "rolled_back"
+        assert entry.runtime_data.last.reason == "poll"
+        await poll(hass)
+        assert len(failed) == 1
+
+        # Asked for, it's tried again
+        await entry.runtime_data.async_deploy("button")
+        assert len(failed) == 2
+
+    fixed = origin.commit({"automations.yaml": "[]\n"}, "Fix it")
+    with checked():
+        await poll(hass)
+    assert entry.runtime_data.last.status == "deployed"
+    assert git(config_dir / "home", "rev-parse", "HEAD") == fixed
+
+
+async def test_a_poll_still_leaves_it_alone_after_a_restart(
+    hass: HomeAssistant, origin: Origin
+) -> None:
+    """Starting tries the failing commit once more; the polls after it don't."""
+    failed = async_capture_events(hass, EVENT_FAILED)
+    entry = await setup(hass, origin, **{CONF_POLL_MINUTES: 5})
+    origin.commit({"automations.yaml": "broken: [\n"}, "Break it")
+    with checked("Bad YAML"):
+        await poll(hass)
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert [event.data["reason"] for event in failed] == ["poll", "startup"]
+        await poll(hass)
+    assert len(failed) == 2
+
+
+async def test_a_failed_first_deploy_is_checked_again(
+    hass: HomeAssistant, origin: Origin
+) -> None:
+    """The commit a failed first deploy left checked out isn't up to date: it's checked until it passes."""
+    reloads = async_mock_service(hass, "automation", "reload")
+    entry = await setup(hass, origin, errors=("Missing integration",))
+    assert entry.runtime_data.last.status == "rolled_back"
+
+    with checked("Missing integration"):
+        result = await entry.runtime_data.async_deploy("button")
+    assert result.status == "rolled_back" and not reloads
+
+    with checked():
+        result = await entry.runtime_data.async_deploy("button")
+        assert result.status == "deployed" and result.previous is None
+        assert len(reloads) == 1
+        assert (
+            f"gitops_{entry.entry_id}" not in hass.data["persistent_notification"]
+        )
+        result = await entry.runtime_data.async_deploy("button")
+    assert result.status == "unchanged"
+
+
+async def test_a_failed_first_deploy_is_caught_up_at_startup(
+    hass: HomeAssistant, origin: Origin
+) -> None:
+    """Home Assistant starting again tries it, though the folder is at the latest commit."""
+    entry = await setup(hass, origin, errors=("Missing integration",))
+    with checked():
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert entry.runtime_data.last.status == "deployed"
+
+
+async def test_a_commit_that_never_passed_is_never_gone_back_to(
+    hass: HomeAssistant, origin: Origin, config_dir: Path
+) -> None:
+    """After a failed first deploy, another failing commit has nothing to roll back to."""
+    entry = await setup(hass, origin, errors=("Bad",))
+    second = origin.commit({"other.yaml": "a: 1\n"})
+    with checked("Bad"):
+        result = await entry.runtime_data.async_deploy("push")
+    assert result.status == "rolled_back" and result.previous is None
+    assert git(config_dir / "home", "rev-parse", "HEAD") == second
 
 
 async def test_an_unreachable_repository_fails(

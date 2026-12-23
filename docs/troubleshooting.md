@@ -4,6 +4,8 @@
 
 The Status sensor reads **Rolled back**, and a notification titled "GitOps: (the repository) not deployed" lists the errors Home Assistant's check found. The `error` attribute of the sensor has the same text. Fix the configuration in the repository and push again. The folder is back on the previous commit meanwhile and nothing was reloaded.
 
+If what was wrong is outside the repository (a missing integration, a line in `configuration.yaml`), fix it there and press **Deploy** to try the same commit again. Polling doesn't: it waits for a new commit.
+
 ## "Couldn't read the branch"
 
 Setup couldn't reach the remote. For SSH, check that the deploy key is on the repository. For a branch error, the message says the repository has no branch with that name.

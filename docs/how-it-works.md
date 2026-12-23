@@ -14,7 +14,7 @@ Each deploy has a reason, shown in the Status sensor's `reason` attribute and in
 | `button` | The **Deploy** button was pressed |
 | `action` | `gitops.deploy` was called |
 
-The button, the action and a push to the followed branch always run a deploy (`unchanged` when there is nothing new). The poll and the startup catch-up run one only when the folder isn't at the branch's latest commit.
+The button, the action and a push to the followed branch always run a deploy (`unchanged` when there is nothing new). The poll and the startup catch-up run one only when the folder isn't at the branch's latest commit, or that commit never passed the check. The poll doesn't try a commit again once it has failed the check: push a fix, press **Deploy**, call the action or restart Home Assistant.
 
 ### The webhook
 
@@ -27,14 +27,14 @@ A request with a wrong or missing secret gets `401` and a warning in the log. A 
 
 ### Polling
 
-With a poll interval above 0, GitOps checks the remote every N minutes and deploys when the branch has moved. Skipped while a deploy runs.
+With a poll interval above 0, GitOps checks the remote every N minutes and deploys when the branch has moved, except to a commit that already failed the check. Skipped while a deploy runs.
 
 ## The steps
 
 1. **Fetch.** The first time, GitOps clones the branch into the folder (it refuses a folder that has files and isn't a clone). After that it fetches the branch and resets the folder to it. Edits made to tracked files in Home Assistant are discarded. Files the repository doesn't track are left alone. If the repository URL changed, the clone's `origin` is updated.
-2. **Compare.** If the commit is the one already checked out, the deploy is `unchanged` and nothing else happens.
+2. **Compare.** If the commit is the one already checked out and it passed the check, the deploy is `unchanged` and nothing else happens.
 3. **Check.** Always (it can't be turned off), GitOps runs Home Assistant's own configuration check (the one Developer tools → Check configuration runs).
-4. **Roll back.** If the check reports errors, the folder is reset to the commit it had before, nothing is reloaded, `gitops_deploy_failed` is fired and a notification shows the errors. The status is `rolled_back`. If going back fails too, the status is `failed` and the error says so. On a first deploy there is no earlier commit to go back to.
+4. **Roll back.** If the check reports errors, the folder is reset to the commit it had before, nothing is reloaded, `gitops_deploy_failed` is fired and a notification shows the errors. The status is `rolled_back`. If going back fails too, the status is `failed` and the error says so. On a first deploy there is no earlier commit to go back to, so the folder stays on the one that failed; the next deploy checks it again, even with nothing new to fetch. GitOps keeps which commit failed in the clone (the Git ref `refs/gitops/unproven`), so it still knows after a restart.
 5. **Reload.** Depending on the options: everything Home Assistant can reload (`homeassistant.reload_all`), the chosen integrations (each one's `reload` action, if it has one), or nothing. A reload that fails is logged and the rest go on.
 6. **Announce.** `gitops_deployed` is fired, and the failure notification from an earlier deploy is dismissed.
 

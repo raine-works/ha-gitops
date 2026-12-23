@@ -9,6 +9,9 @@ import re
 GIT_TIMEOUT = 120
 SSH_URL = re.compile(r"^(ssh://|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:)")
 REPO_NAME = re.compile(r"([^/:]+?)(\.git)?/?$")
+# Where the clone itself remembers the commit whose configuration hasn't passed the check, so it's
+# still known after Home Assistant restarts.
+UNPROVEN_REF = "refs/gitops/unproven"
 
 
 class GitError(Exception):
@@ -165,6 +168,23 @@ class Repo:
     async def reset(self, ref: str) -> None:
         """Check the branch out at ref, discarding local edits."""
         await self.git("checkout", "--force", "-B", self.branch, ref, cwd=self.path)
+
+    async def unproven(self) -> str | None:
+        """The last commit deployed that hasn't passed the check, or None when it has."""
+        if not await self.cloned():
+            return None
+        out = await self.git(
+            "for-each-ref", "--format=%(objectname)", UNPROVEN_REF, cwd=self.path
+        )
+        return out or None
+
+    async def mark_unproven(self, commit: str) -> None:
+        """Remember that this commit hasn't passed the check."""
+        await self.git("update-ref", UNPROVEN_REF, commit, cwd=self.path)
+
+    async def clear_unproven(self) -> None:
+        """The last commit deployed passed the check."""
+        await self.git("update-ref", "-d", UNPROVEN_REF, cwd=self.path)
 
     async def changed(self, old: str, new: str) -> list[str]:
         """The files that differ between two commits."""
