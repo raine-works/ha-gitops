@@ -14,7 +14,7 @@ Settings → Devices & services → **Add integration** → **GitOps**.
 
 The folder is refused when it:
 
-- is absolute, contains `..`, or is `/config` itself;
+- contains `..`, or is `/config` itself (`/` or `.`). Other slashes at the start or end are dropped: `/my-home/` is `my-home`;
 - starts with a dot, or starts with one of Home Assistant's own folders: `custom_components`, `www`, `.storage`, `.cloud`, `.gitops`, `blueprints`, `deps`, `image`, `media`, `themes`, `tts`;
 - already has files in it and isn't a clone of this URL;
 - is already kept by another GitOps repository.

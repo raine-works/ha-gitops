@@ -10,13 +10,13 @@ Setup couldn't reach the remote. For SSH, check that the deploy key is on the re
 
 ## Pushes don't deploy
 
-- Look at the webhook's recent deliveries on the Git host. `401` means the secret is wrong. `200` means the push was to another branch than the one followed. `202` means it worked.
+- Look at the webhook's recent deliveries on the Git host. `401` means the secret is wrong. `200` means it wasn't a push to the followed branch: another branch, another event, or a content type other than `application/json`. `202` means it worked.
 - Without an external URL in Home Assistant the webhook URL can't be reached from outside. Set a poll interval in the options (5 minutes is the default then) or give Home Assistant an external URL.
 - Press the **Deploy** button to check that deploying itself works.
 
 ## "Pick a folder under /config"
 
-The folder is absolute, outside `/config`, starts with a dot, or starts with a folder Home Assistant owns. See [Setup](setup.md).
+The folder contains `..`, starts with a dot, or starts with a folder Home Assistant owns. See [Setup](setup.md).
 
 ## "That folder already has other files in it"
 

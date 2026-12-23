@@ -14,7 +14,7 @@ Each deploy has a reason, shown in the Status sensor's `reason` attribute and in
 | `button` | The **Deploy** button was pressed |
 | `action` | `gitops.deploy` was called |
 
-The button and the action always run a deploy. A webhook, poll or startup catch-up deploys when there is something new.
+The button, the action and a push to the followed branch always run a deploy (`unchanged` when there is nothing new). The poll and the startup catch-up run one only when the folder isn't at the branch's latest commit.
 
 ### The webhook
 

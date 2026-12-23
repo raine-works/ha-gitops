@@ -20,6 +20,8 @@ Attributes of the last deploy: `commit`, `previous`, `subject`, `reason`, `chang
 
 A timestamp sensor: when the folder last changed (a `deployed` result). Attribute: `commit`.
 
+Both sensors are unknown after Home Assistant starts, or the repository's entry reloads: Status until the next deploy, Last deploy until the next one that changes the folder.
+
 ## Deploy button
 
 Pulls the branch and deploys it now (reason `button`).
@@ -37,9 +39,9 @@ Pulls the branch and deploys it now (reason `button`).
 | `status` | `deployed`, `failed` or `rolled_back` |
 | `reason` | `push`, `poll`, `startup`, `button` or `action` |
 | `at` | When it ran (ISO 8601) |
-| `commit` | The new commit |
+| `commit` | The new commit (empty when fetching failed) |
 | `previous` | The commit before (empty on the first clone) |
-| `subject` | The commit's first line |
+| `subject` | The commit's first line (empty when fetching failed) |
 | `changed` | The files that differ from the previous commit (empty on the first clone) |
 | `error` | The errors, for a failure |
 
